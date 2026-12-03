@@ -269,6 +269,32 @@ func TestWatchNodeFailsNoNodeName(t *testing.T) {
 	require.Error(t, err, "creating k8s provider to watch node with no node name should fail")
 }
 
+func TestStartupListIsScopedToNode(t *testing.T) {
+	t.Parallel()
+
+	fakeClient := mainFake.NewSimpleClientset()
+
+	_, err := NewProvider(
+		logrus.StandardLogger(),
+		fakeClient,
+		PodInformerOptions{
+			ResyncPeriod: 0,
+			WatchCluster: false,
+			NodeName:     nodeName,
+		},
+		regexp.MustCompile(DefaultAnnotationTagRegex),
+		regexp.MustCompile(DefaultLabelTagRegex),
+	)
+	require.NoError(t, err)
+
+	actions := fakeClient.Actions()
+	require.Len(t, actions, 1)
+	list, ok := actions[0].(kube_testing.ListAction)
+	require.True(t, ok, "expected a list action, got %T", actions[0])
+	assert.Equal(t, "pods", list.GetResource().Resource)
+	assert.Equal(t, "spec.nodeName="+nodeName, list.GetListRestrictions().Fields.String())
+}
+
 func TestGetTagNameFromRegex(t *testing.T) {
 	t.Parallel()
 

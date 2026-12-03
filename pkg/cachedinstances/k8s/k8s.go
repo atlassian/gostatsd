@@ -277,12 +277,6 @@ func NewProviderFromViper(v *viper.Viper, logger logrus.FieldLogger, version str
 func NewProvider(logger logrus.FieldLogger, clientset kubernetes.Interface, podInfOpts PodInformerOptions,
 	annotationRegex, labelRegex *regexp.Regexp) (*Provider, error) {
 
-	// This list operation is for debugging purposes and failing fast. If this fails then the cache will likely fail.
-	_, err := clientset.CoreV1().Pods(meta_v1.NamespaceAll).List(context.Background(), meta_v1.ListOptions{})
-	if err != nil {
-		return nil, err
-	}
-
 	// If we're not watching the entire cluster we need to limit our watch to pods with our node name
 	customWatchOptions := func(*meta_v1.ListOptions) {}
 	if !podInfOpts.WatchCluster {
@@ -294,6 +288,15 @@ func NewProvider(logger logrus.FieldLogger, clientset kubernetes.Interface, podI
 		customWatchOptions = func(lo *meta_v1.ListOptions) {
 			lo.FieldSelector = fieldSelector
 		}
+	}
+
+	// This list operation is for debugging purposes and failing fast. If this fails then the cache will likely fail.
+	// It only needs to reach the API, so it asks for a single pod instead of every pod in the cluster.
+	startupListOptions := meta_v1.ListOptions{Limit: 1}
+	customWatchOptions(&startupListOptions)
+	_, err := clientset.CoreV1().Pods(meta_v1.NamespaceAll).List(context.Background(), startupListOptions)
+	if err != nil {
+		return nil, err
 	}
 
 	// Create a shared informer factory that watches the correct nodes
