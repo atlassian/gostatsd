@@ -355,6 +355,7 @@ func (c *Backend) postMetrics(ctx context.Context, batch group) error {
 		<-c.requestsBufferSem
 		if err == nil {
 			dropped, err = data.ProcessMetricResponse(resp)
+			resp.Body.Close()
 			if err == nil {
 				return nil
 			}
@@ -386,6 +387,13 @@ func (c *Backend) postMetrics(ctx context.Context, batch group) error {
 		case <-timer.C:
 		}
 
+		// Do consumes the request body. Replay the original protobuf bytes
+		// without marshaling or compressing the batch again.
+		req = req.Clone(ctx)
+		req.Body, err = req.GetBody()
+		if err != nil {
+			return err
+		}
 		atomic.AddUint64(&c.batchesRetried.Cur, 1)
 	}
 }
