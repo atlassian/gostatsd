@@ -466,6 +466,55 @@ func TestBackendSendAsyncMetrics(t *testing.T) {
 	}
 }
 
+func TestRetryReplaysMetricPayload(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		compress bool
+		encoding string
+	}{
+		{name: "plain"},
+		{name: "gzip", compress: true, encoding: "gzip"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bodies := make(chan []byte, 2)
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				assert.NoError(t, err)
+				assert.Equal(t, tc.encoding, r.Header.Get("Content-Encoding"))
+				bodies <- body
+				if len(bodies) == 1 {
+					// Force a new connection so the transport cannot mask a
+					// consumed body by retrying a stale keep-alive connection.
+					w.Header().Set("Connection", "close")
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			}))
+			t.Cleanup(s.Close)
+
+			v := viper.New()
+			v.Set("otlp.metrics_endpoint", s.URL+"/v1/metrics")
+			v.Set("otlp.logs_endpoint", s.URL+"/v1/logs")
+			v.Set("otlp.max_retries", 1)
+			v.Set("otlp.compress_payload", tc.compress)
+			logger := fixtures.NewTestLogger(t)
+			b, err := NewClientFromViper(v, logger, transport.NewTransportPool(logger, v))
+			require.NoError(t, err)
+
+			mm := gostatsd.NewMetricMap(false)
+			mm.Receive(&gostatsd.Metric{Name: "requests", Type: gostatsd.COUNTER, Values: []float64{42}, Rate: 1})
+			b.SendMetricsAsync(context.Background(), mm, func(errs []error) {
+				assert.Empty(t, errs)
+			})
+
+			require.Len(t, bodies, 2)
+			first := <-bodies
+			require.NotEmpty(t, first)
+			assert.Equal(t, first, <-bodies)
+		})
+	}
+}
+
 func TestRetrySendMetrics(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
