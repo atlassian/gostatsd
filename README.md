@@ -94,6 +94,7 @@ This configuration mode allows the following configuration options:
   processing pipeline, `logging` which logs them, `null` which drops them.  Defaults to `internal`, or `null` if the
   NewRelic backend is enabled.
 - `percent-threshold`: configures the "percentiles" sent on timers.  Space separated string.  Defaults to `90`.
+  A fractional percentile has its dot replaced with an underscore in the metric name, so `99.9` is sent as `upper_99_9`.
 - `heartbeat-enabled`: emits a metric named `heartbeat` every flush interval, tagged by `version` and `commit`.
   Defaults to `false`.
 - `receive-batch-size`: the number of datagrams to attempt to read.  It is more CPU efficient to read multiple, however

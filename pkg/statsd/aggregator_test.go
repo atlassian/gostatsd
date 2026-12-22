@@ -211,6 +211,39 @@ func BenchmarkFlush(b *testing.B) {
 	}
 }
 
+func TestFlushFractionalPercentThresholds(t *testing.T) {
+	t.Parallel()
+
+	ma := NewMetricAggregator(
+		[]float64{99, 99.9, -99.9},
+		5*time.Minute,
+		5*time.Minute,
+		5*time.Minute,
+		5*time.Minute,
+		gostatsd.TimerSubtypes{},
+		math.MaxUint32,
+	)
+	values := make([]float64, 1000)
+	for i := range values {
+		values[i] = float64(i + 1)
+	}
+	ma.metricMap.Timers["some"] = map[string]gostatsd.Timer{"thing": gostatsd.NewTimerValues(values)}
+
+	ma.Flush(10 * time.Second)
+
+	percentiles := ma.metricMap.Timers["some"]["thing"].Percentiles
+	actual := make(map[string]float64, len(percentiles))
+	for _, pct := range percentiles {
+		actual[pct.Str] = pct.Float
+	}
+	assert.Len(t, actual, len(percentiles), "every percentile metric needs its own name")
+	assert.Equal(t, 990.0, actual["upper_99"])
+	assert.Equal(t, 999.0, actual["upper_99_9"])
+	assert.Equal(t, 2.0, actual["lower_-99_9"])
+	assert.Equal(t, 990.0, actual["count_99"])
+	assert.Equal(t, 999.0, actual["count_99_9"])
+}
+
 func TestReset(t *testing.T) {
 	t.Parallel()
 	assrt := assert.New(t)
