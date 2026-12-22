@@ -60,7 +60,8 @@ func NewMetricAggregator(
 		histogramLimit:    histogramLimit,
 	}
 	for _, pct := range percentThresholds {
-		sPct := strconv.Itoa(int(pct))
+		// Keep the fraction, so that 99 and 99.9 don't share a name. Percentiles.Set replaces the dot with an underscore.
+		sPct := strconv.FormatFloat(pct, 'f', -1, 64)
 		a.percentThresholds[pct] = percentStruct{
 			count:      "count_" + sPct,
 			mean:       "mean_" + sPct,
