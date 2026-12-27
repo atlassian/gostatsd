@@ -223,3 +223,19 @@ func metricsWithTags() *gostatsd.MetricMap {
 	m.Counters["stat1"]["k:v.t"] = gostatsd.Counter{PerSecond: 4.4, Value: 20, Timestamp: timestamp, Tags: gostatsd.Tags{"k:v", "t"}}
 	return m
 }
+
+func TestAsGraphiteTag(t *testing.T) {
+	t.Parallel()
+	tests := map[string]string{
+		"k:v":           "k=v",
+		"v":             "unnamed=v",
+		"env:my app":    "env=my_app",
+		"my key:v":      "my_key=v",
+		"a b \tc":       "unnamed=a_b_c",
+		"k:v;other=x":   "k=v_other=x",
+		"k:a\u00a0b\vc": "k=a_b_c",
+	}
+	for tag, expected := range tests {
+		require.Equal(t, expected, asGraphiteTag(tag), "tag %q", tag)
+	}
+}
