@@ -56,6 +56,8 @@ const (
 var (
 	regWhitespace  = regexp.MustCompile(`\s+`)
 	regNonAlphaNum = regexp.MustCompile(`[^a-zA-Z\d_.-]`)
+	// Graphite splits plaintext lines on whitespace, and ";" starts the next tag.
+	regInvalidTagChars = regexp.MustCompile(`[\s\v\p{Z};]+`)
 )
 
 // Client is an object that is used to send messages to a Graphite server's TCP interface.
@@ -103,6 +105,7 @@ func normalizeMetricName(s string) string {
 
 // asGraphiteTag will convert a `key:value` or `value` tag to `key=value` or `unnamed=value`
 func asGraphiteTag(tag string) string {
+	tag = regInvalidTagChars.ReplaceAllLiteralString(tag, "_")
 	if strings.Contains(tag, ":") {
 		return strings.Replace(tag, ":", "=", 1)
 	}
